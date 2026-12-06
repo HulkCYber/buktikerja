@@ -1,0 +1,12 @@
+{
+  "name": "buktikerja-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BuktiKerja demo: hire on proof, not claims. No dependencies.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.mjs",
+    "security-check": "node security-check.mjs"
+  }
+}

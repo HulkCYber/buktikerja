@@ -1,0 +1,10 @@
+{
+  "name": "BuktiKerja",
+  "short_name": "BuktiKerja",
+  "description": "Hire on proof, not claims. Technical screening for SMEs and evidence for job seekers.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f6f8",
+  "theme_color": "#14306a",
+  "icons": [{ "src": "/img/nexus-logo.jpeg", "sizes": "1280x853", "type": "image/jpeg" }]
+}

@@ -1,0 +1,19 @@
+{
+  "source": "DOSM Salaries & Wages Survey via OpenDOSM API (datasets wages_occupation, wages_skill), sex = both, year 2025. Licence CC BY 4.0.",
+  "source_url": "https://open.dosm.gov.my/data-catalogue",
+  "fetched": "2026-12-06",
+  "note": "Monthly wages of all employees of all ages and experience levels. Use as a sanity check, not as a fresh-graduate salary.",
+  "year": 2025,
+  "occupation": {
+    "managers": {"label": "Managers", "median": 6186, "mean": 7344},
+    "professionals": {"label": "Professionals", "median": 6124, "mean": 6747},
+    "technicians": {"label": "Technicians and associate professionals", "median": 3852, "mean": 4256},
+    "clerical": {"label": "Clerical support workers", "median": 2693, "mean": 3029},
+    "overall": {"label": "All employees", "median": 2940, "mean": 3803}
+  },
+  "skill": {
+    "skilled": {"label": "Skilled", "median": 5057, "mean": 5799},
+    "semi_skilled": {"label": "Semi-skilled", "median": 2223, "mean": 2714},
+    "low_skilled": {"label": "Low-skilled", "median": 1758, "mean": 2184}
+  }
+}
