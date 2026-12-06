@@ -166,7 +166,7 @@ async function route() {
   const hash = location.hash || "#/login";
   const parts = hash.slice(2).split("/");
   try {
-    if (!state.user && !["login", "signup", "security"].includes(parts[0])) return go("#/login");
+    if (!state.user && !["login", "signup", "security", "roadmap"].includes(parts[0])) return go("#/login");
     if (state.user && ["login", "signup", ""].includes(parts[0])) return go(state.user.onboarded ? "#/home" : "#/welcome");
     switch (parts[0]) {
       case "login": return viewLogin();
@@ -183,6 +183,7 @@ async function route() {
         return state.user.role === "sme" ? smeApplicants() : candApplications();
       case "check": return viewQuickCheck();
       case "security": return viewSecurity();
+      case "roadmap": return viewRoadmap();
       case "grow": return state.user.role === "candidate" ? candGrow() : go("#/home");
       case "profile": return viewProfile();
       default: return go("#/home");
@@ -250,7 +251,8 @@ function viewLogin() {
           demoBtn("candidate", "Aina, fresh graduate", "Demo: job seeker")),
         h("p", { class: "note", text: "Demo accounts and companies are fictional. Changes reset when the server restarts." }),
       ] : null,
-      h("a", { class: "btn secondary block", href: "#/security" }, icon("shield"), "Live security demo: watch the attacks get blocked")),
+      h("a", { class: "btn secondary block", href: "#/security" }, icon("shield"), "Live security demo: watch the attacks get blocked"),
+      h("a", { class: "btn secondary block", href: "#/roadmap" }, icon("grow"), "What's next: our roadmap")),
   );
 }
 function viewSignup(role) {
@@ -980,6 +982,7 @@ async function viewProfile() {
     h("div", { class: "card" }, h("div", { class: "row start" }, avatar(u.name, "lg"), h("div", { class: "grow" }, h("h1", { text: u.name }), h("p", { class: "muted small", text: u.role === "sme" ? u.company : TYPE[u.profile.type] }), h("p", { class: "small", text: u.email }))), u.sample ? h("span", { class: "tag sample", text: "Demo account" }) : null),
     candidateBits,
     h("div", { class: "card stack" },
+      h("a", { class: "btn secondary block", href: "#/roadmap" }, icon("grow"), "What's next: our roadmap"),
       h("button", { class: "btn secondary block", type: "button", text: "Replay the walkthrough", onclick: () => viewWelcome(0) }),
       h("a", { class: "btn secondary block", href: "/api/me/export", download: "buktikerja-my-data.json", text: "Download my data" }),
       h("button", { class: "btn secondary block", type: "button", text: "Sign out", onclick: async () => { try { await post("/api/logout"); } catch { /* ignore */ } state.user = null; go("#/login"); } }),
@@ -1014,6 +1017,38 @@ async function raw(method, path, { body, type = "application/json", text } = {})
   return { status: res.status, json, text: t, headers: res.headers };
 }
 const errLine = (r) => `${r.status} ${r.json?.error ? JSON.stringify({ error: r.json.error }) : ""}`.trim();
+
+// Planned features only. Nothing here is built, and no partnerships are claimed.
+const ROADMAP = [
+  { icon: "money", title: "Sponsorships and funding", who: "Job seekers · sponsors",
+    text: "Apply for sponsorships, study funding or certification vouchers. Sponsors and employers can offer them to people whose projects already prove the skills they need." },
+  { icon: "book", title: "Free and government-funded classes", who: "Job seekers",
+    text: "Find free and government-funded classes and certification programmes for each gap, check if you qualify, and apply or join from your gap plan.",
+    now: "Every gap plan already links to free courses and official certificate pages." },
+  { icon: "pin", title: "Events and meetups near you", who: "Job seekers · employers",
+    text: "Hackathons like the ATOX–TAMAPUSC Malaysia AI Hackathon, tech meetups and career fairs near you, matched to the skills you are building. Sign-up stays on the organiser's own page." },
+];
+const ROADMAP_MORE = [
+  "A database, email verification and password reset, so accounts last",
+  "Certificate verification (for example Credly) instead of self-reported certificates",
+  "Skills mapped to MyMahir and ESCO",
+  "More kinds of evidence: reports, design work and TVET projects",
+];
+function viewRoadmap() {
+  frame({ title: "Roadmap", back: state.user ? "#/profile" : "#/login", tabs: false });
+  render(
+    h("div", { class: "hero" }, h("p", { class: "eyebrow", text: "What's next" }),
+      h("h1", { text: "Planned features" }),
+      h("p", { class: "sub", text: "These are plans, not features yet. We have no partnerships today; each one would be agreed with the organiser or agency first." })),
+    h("div", { class: "stack" }, ROADMAP.map((r) => h("div", { class: "card" },
+      h("div", { class: "row" }, icon(r.icon), h("strong", { class: "grow", text: r.title }), h("span", { class: "tag info", text: "Planned" })),
+      h("p", { class: "tiny muted", text: r.who }),
+      h("p", { class: "small", text: r.text }),
+      r.now ? h("p", { class: "tiny" }, h("span", { class: "tag ok", text: "Live" }), " ", r.now) : null))),
+    h("div", { class: "card" }, h("strong", { text: "Also planned" }),
+      h("ul", { class: "small" }, ROADMAP_MORE.map((t) => h("li", { text: t })))),
+  );
+}
 
 function viewSecurity() {
   frame({ title: "Live security demo", back: state.user ? "#/home" : "#/login", tabs: false });
