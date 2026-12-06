@@ -1027,6 +1027,18 @@ const ROADMAP = [
     now: "Every gap plan already links to free courses and official certificate pages." },
   { icon: "pin", title: "Events and meetups near you", who: "Job seekers · employers",
     text: "Hackathons like the ATOX–TAMAPUSC Malaysia AI Hackathon, tech meetups and career fairs near you, matched to the skills you are building. Sign-up stays on the organiser's own page." },
+  { icon: "code", title: "Shareable proof link", who: "Job seekers",
+    text: "A public page or QR code with your proven skills and the exact lines behind them, to put on your CV or LinkedIn. You choose what it shows." },
+  { icon: "bolt", title: "Alerts when you're ready", who: "Job seekers",
+    text: "A message when a new project makes you a strong match for an open job, so you apply at the right time." },
+  { icon: "briefcase", title: "Paid project challenges", who: "SMEs · job seekers",
+    text: "SMEs post small paid tasks. Job seekers earn money and the finished work becomes proof for their next application." },
+  { icon: "chart", title: "Career-centre dashboard", who: "Universities",
+    text: "See which skills a cohort has proven and which are still missing, to plan classes and talks." },
+  { icon: "users", title: "Mentor reviews", who: "Job seekers · industry volunteers",
+    text: "Industry volunteers review a project and suggest what to build next." },
+  { icon: "list", title: "Bahasa Melayu, Chinese and Tamil", who: "Everyone",
+    text: "The app, job ads and gap plans in the language you are most comfortable with, starting with Bahasa Melayu." },
 ];
 const ROADMAP_MORE = [
   "A database, email verification and password reset, so accounts last",
