@@ -179,13 +179,99 @@ function frame({ title, back, tabs = true }) {
     nav.replaceChildren(...items.map(([href, ico, label]) => h("a", { href, "aria-current": cur === href ? "page" : null }, icon(ico), label)));
   }
 }
+// ---------- guided tour and helpbot ----------
+// Each step: icon, screen, title, what it does, what to do there.
+const TOUR = {
+  sme: [
+    ["home", "#/home", "Your hiring dashboard", "Open jobs, new applicants, interviews and your hiring pipeline in one place.", ["Look at the tiles for applicants and interviews", "Tap a job to see who applied"]],
+    ["plus", "#/jobs/new", "Post a job in plain words", "Describe the work. BuktiKerja drafts a realistic junior job ad with 3 to 4 must-have skills (written by AI when it is on).", ["Tap \"Fill in an example\", then \"Suggest a job ad\"", "Check the pay range: it is compared with DOSM 2025 wage data", "Look at the skills we will check in applicants' code"]],
+    ["award", "#/jobs/new", "Certificates and screening questions", "In the same draft, ask for a group of equivalent certificates (any one counts) and pick fair screening questions.", ["Open a suggested group to see which certificates count", "Tap \"Add as nice to have\" or \"Require any one\"", "Questions about race, religion, age or marriage are blocked"]],
+    ["code", "#/check", "Quick check any project", "Compare any public GitHub project with any IT job ad. Each skill is Proven, Partial or Missing.", ["Tap \"Use the sample project and ad\", then check", "Open a proven skill to see the exact lines of code, pinned to one commit"]],
+    ["users", "#/applications", "Review applicants", "See skills proven in each applicant's own code, CV claims that were rejected, quiz scores and self-reported certificates.", ["Filter by New, Shortlisted or Interview", "Open an applicant and scroll to \"Claims we could not verify\"", "Change their status (the demo needs the team's demo password)"]],
+    ["target", "#/applications", "Interview on their own code", "From an applicant, check their project and get interview questions about the code they wrote.", ["Open an applicant with a project", "Tap \"Check their project\", then look at the interview questions"]],
+    ["shield", "#/security", "See the security tests", "Your browser sends 10 real attacks to the live server and shows each one being blocked.", ["Tap \"Run the attacks now\""]],
+    ["grow", "#/roadmap", "What's next", "Sponsorships, government-funded classes, events near you and more. All planned, not built yet.", ["Read the roadmap", "Ask the helpbot anything, any time, from the Guide button"]],
+  ],
+  candidate: [
+    ["home", "#/home", "How job-ready you are", "Your readiness for the open jobs, based on skills proven in your own code, and your next best step.", ["Look at your readiness score", "Read your next best step"]],
+    ["user", "#/profile", "Your project and certificates", "Link a public GitHub project and tick the certificates you hold, grouped by category.", ["See the project link (the demo uses a fictional sample project)", "Open a certificate category", "Saving on the demo needs the team's demo password; create a free account to save your own"]],
+    ["briefcase", "#/jobs", "Jobs that fit you", "Every open job with how well your proven skills match it.", ["Compare the match for each job", "Open \"IT Support and Cloud Executive\""]],
+    ["list", "#/jobs/j_demo_cloud", "What this job still needs", "For one job: which skills are proven, which are missing, and which certificates count.", ["Look at the missing skills", "See how Azure Fundamentals counts for the AWS requirement"]],
+    ["grow", "#/grow", "Your gap plan", "For each missing skill, a project idea that would prove it, free courses and official certificate links.", ["Open \"Project and free resources\" on a skill", "Follow a free course link"]],
+    ["send", "#/jobs/j_demo_web", "Apply with proof", "Answer the screening questions and a short quiz, and share your project. The employer sees your proven skills, not just your CV.", ["Tap Apply on the job", "Applying on the demo needs the team's demo password"]],
+    ["check", "#/applications", "Track your applications", "See the status of every job you applied for.", ["Check the status of each application"]],
+    ["shield", "#/security", "Your data is safe", "No IC number, race, religion or health data is collected. See 10 real attacks get blocked.", ["Tap \"Run the attacks now\""]],
+  ],
+};
+function viewTour(i) {
+  const steps = TOUR[state.user.role] || TOUR.candidate;
+  i = Math.max(0, Math.min(i, steps.length - 1));
+  state.tour = i;
+  frame({ title: "Guided tour", back: "#/home", tabs: false });
+  const [ico, href, title, what, todo] = steps[i];
+  render(
+    h("div", { class: "hero" }, h("p", { class: "eyebrow", text: `${state.user.role === "sme" ? "Employer" : "Job seeker"} tour · step ${i + 1} of ${steps.length}` }), h("h1", { text: title }), h("p", { class: "sub", text: what })),
+    h("div", { class: "card" }, h("div", { class: "row start" }, icon(ico), h("strong", { text: "What to do there" })),
+      h("ol", { class: "small" }, todo.map((t) => h("li", { text: t })))),
+    h("div", { class: "stack" },
+      h("button", { class: "btn secondary block", type: "button", text: "Show me this screen", onclick: () => go(href) }),
+      h("div", { class: "two" },
+        h("button", { class: "btn secondary block", type: "button", text: "Back", disabled: i === 0, onclick: () => go(`#/tour/${i - 1}`) }),
+        i < steps.length - 1 ? h("button", { class: "btn primary block", type: "button", text: "Next step", onclick: () => go(`#/tour/${i + 1}`) })
+          : h("button", { class: "btn secondary block", type: "button", text: "Finish", onclick: () => { state.tour = null; go("#/home"); } }))),
+    secHead("All steps"),
+    h("div", { class: "card" }, h("ul", { class: "list" }, steps.map(([, , t], k) => h("li", {}, h("a", { class: "link-row", href: `#/tour/${k}`, "aria-current": k === i ? "step" : null }, h("span", { class: k === i ? "" : "muted", text: `${k + 1}. ${t}` }), h("span", { class: "chev", text: "›" })))))),
+  );
+}
+// Small bar shown on other screens while a tour is running.
+function tourBar() {
+  const steps = state.user && TOUR[state.user.role];
+  const i = state.tour;
+  if (!steps || i == null || location.hash.startsWith("#/tour")) return null;
+  return h("div", { class: "tour-bar", role: "region", "aria-label": "Guided tour" },
+    h("span", { class: "small grow", text: `Tour ${i + 1}/${steps.length}: ${steps[i][2]}` }),
+    h("button", { class: "btn secondary sm", type: "button", text: "Tour", onclick: () => go(`#/tour/${i}`) }),
+    i < steps.length - 1 ? h("button", { class: "btn primary sm", type: "button", text: "Next", onclick: () => go(`#/tour/${i + 1}`) }) : null,
+    h("button", { class: "btn secondary sm", type: "button", "aria-label": "End tour", text: "×", onclick: (e) => { state.tour = null; e.currentTarget.parentElement.remove(); } }));
+}
+function openGuide() {
+  const log = h("div", { class: "help-log", "aria-live": "polite" },
+    h("p", { class: "small muted", text: "Ask how to do anything in BuktiKerja. Please don't type personal details." }));
+  const input = h("input", { id: "help-q", maxlength: "500", placeholder: "For example: how do I post a job?", autocomplete: "off" });
+  const send = h("button", { class: "btn primary", type: "submit", text: "Ask" });
+  const dlg = h("dialog", { class: "card help-dlg" });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const say = (who, text, links = []) => {
+    log.append(h("div", { class: `msg ${who}` }, h("p", { class: "small", text }),
+      links.length ? h("div", { class: "row wrap" }, links.map((l) => h("a", { class: "btn secondary sm", href: l.href, onclick: close, text: l.label }))) : null));
+    log.scrollTop = log.scrollHeight;
+  };
+  dlg.append(
+    h("div", { class: "row" }, h("h3", { class: "grow", text: "Guide" }), h("button", { class: "btn secondary sm", type: "button", text: "Close", onclick: close })),
+    state.user ? h("button", { class: "btn secondary block", type: "button", onclick: () => { close(); go("#/tour/0"); } }, icon("list"), `Take the ${state.user.role === "sme" ? "employer" : "job seeker"} guided tour`) : null,
+    h("p", { class: "small", text: state.ai ? "Ask the helpbot (answers by Claude AI, about using this app only)" : "Ask the helpbot" }),
+    log,
+    h("form", { class: "row", onsubmit: async (e) => {
+      e.preventDefault();
+      const q = input.value.trim();
+      if (!q) return;
+      say("me", q); input.value = ""; busy(send, true, "…");
+      try { const r = await post("/api/help", { question: q }); say("bot", r.answer, r.links || []); }
+      catch (x) { say("bot", x.message); }
+      finally { busy(send, false); input.focus(); }
+    } }, input, send));
+  dlg.addEventListener("cancel", close);
+  document.body.append(dlg); dlg.showModal(); input.focus();
+}
+
 function render(...nodes) {
   const v = $("#view");
-  v.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false && n !== ""));
+  v.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false && n !== ""), ...[tourBar()].filter(Boolean));
   window.scrollTo(0, 0);
   v.focus({ preventScroll: true });
 }
 const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
+$("#help").addEventListener("click", openGuide);
 
 // ---------- router ----------
 async function route() {
@@ -210,6 +296,7 @@ async function route() {
       case "check": return viewQuickCheck();
       case "security": return viewSecurity();
       case "roadmap": return viewRoadmap();
+      case "tour": return viewTour(Number(parts[1]) || 0);
       case "grow": return state.user.role === "candidate" ? candGrow() : go("#/home");
       case "profile": return viewProfile();
       default: return go("#/home");

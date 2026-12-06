@@ -9,6 +9,7 @@ import { assess } from "./lib/evidence.mjs";
 import { parseRepoUrl, fetchRepo, MAX_FILES } from "./lib/github.mjs";
 import { pickCitations, makeQuestions, grade } from "./lib/questions.mjs";
 import { aiEnabled, askJSON, MODEL } from "./lib/claude.mjs";
+import { answerHelp } from "./lib/help.mjs";
 import { SKILL_BY_ID } from "./lib/skills.mjs";
 import { suggestJob, cleanQuestions, LEVEL_LABEL, payBand } from "./lib/jobbuilder.mjs";
 import { RESOURCES, certView, certCatalog, cleanCerts, gapFor, certInsights, groupMembers } from "./lib/learning.mjs";
@@ -57,7 +58,7 @@ const sidCookie = (req, sid, maxAge) => `sid=${sid}; HttpOnly; SameSite=Strict; 
 
 // Per-IP limits: 300 actions a minute overall (a venue's shared Wi-Fi is one IP), 10 failed sign-ins per 15 minutes,
 // up to 3 analyses at a time.
-const hits = new Map(), failedLogins = new Map(), failedUnlocks = new Map(), busy = new Map();
+const hits = new Map(), failedLogins = new Map(), failedUnlocks = new Map(), helpHits = new Map(), busy = new Map();
 const DEMO_IDS = new Set(["u_sme_demo", "u_cand_demo"]);
 function tooMany(map, ip, windowMs, max, add = true) {
   const now = Date.now();
@@ -243,6 +244,14 @@ async function api(req, res, path, ip) {
   if (req.method !== "POST") return fail(res, 405, "Method not allowed");
   if (tooMany(hits, ip, 60_000, 300)) return fail(res, 429, "Too many requests. Wait a minute and try again.");
   const body = await readBody(req);
+
+  // ----- helpbot: how-to questions only; 20 questions per 10 minutes per network to cap AI cost -----
+  if (path === "/api/help") {
+    const question = str(body.question, 500);
+    if (question.length < 2) return fail(res, 400, "Type a question first");
+    if (tooMany(helpHits, ip, 10 * 60_000, 20)) return fail(res, 429, "That's a lot of questions. Try again in a few minutes, or take the guided tour.");
+    return send(res, 200, await answerHelp(question, user?.role || null));
+  }
 
   // ----- shared demo accounts: changes need the team's demo password -----
   // Visitors can look around and run checks, but saving, posting, applying or changing a status on the
