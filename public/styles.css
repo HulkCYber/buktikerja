@@ -261,6 +261,7 @@ details { margin-top: 6px; }
 summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; color: var(--accent); font-weight: 700; }
 pre.code { background: #0f1b2b; color: #e6edf5; padding: 10px; border-radius: 10px; overflow-x: auto; font: 12px/1.5 var(--mono); margin: 6px 0 4px; white-space: pre; }
 pre.code .ln { color: #8aa0b8; user-select: none; display: inline-block; min-width: 3ch; margin-right: 10px; text-align: right; }
+pre.code.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cite-meta { font-size: .82rem; color: var(--muted); display: flex; gap: 4px 12px; flex-wrap: wrap; margin-top: 8px; }
 .reason { color: var(--fix); font-weight: 600; }
 .covers { list-style: none; padding: 0; margin: 4px 0 0; }
