@@ -186,7 +186,7 @@ const TOUR = {
     ["home", "#/home", "Your hiring dashboard", "Open jobs, new applicants, interviews and your hiring pipeline in one place.", ["Look at the tiles for applicants and interviews", "Tap a job to see who applied"]],
     ["plus", "#/jobs/new", "Post a job in plain words", "Describe the work. BuktiKerja drafts a realistic junior job ad with 3 to 4 must-have skills (written by AI when it is on).", ["Tap \"Fill in an example\", then \"Suggest a job ad\"", "Check the pay range: it is compared with DOSM 2025 wage data", "Look at the skills we will check in applicants' code"]],
     ["award", "#/jobs/new", "Certificates and screening questions", "In the same draft, ask for a group of equivalent certificates (any one counts) and pick fair screening questions.", ["Open a suggested group to see which certificates count", "Tap \"Add as nice to have\" or \"Require any one\"", "Questions about race, religion, age or marriage are blocked"]],
-    ["code", "#/check", "Quick check any project", "Compare any public GitHub project with any IT job ad. Each skill is Proven, Partial or Missing.", ["Tap \"Use the sample project and ad\", then check", "Open a proven skill to see the exact lines of code, pinned to one commit"]],
+    ["code", "#/check", "Quick check any project", "Type an applicant's GitHub username, pick one of their projects, and choose one of your jobs. Each skill is Proven, Partial or Missing.", ["Tap \"Use the sample project and ad\", then check", "Or type a GitHub username, tap \"Show their projects\" and choose a job", "Open a proven skill to see the exact lines of code, pinned to one commit"]],
     ["users", "#/applications", "Review applicants", "See skills proven in each applicant's own code, CV claims that were rejected, quiz scores and self-reported certificates.", ["Filter by New, Shortlisted or Interview", "Open an applicant and scroll to \"Claims we could not verify\"", "Change their status (the demo needs the team's demo password)"]],
     ["target", "#/applications", "Interview on their own code", "From an applicant, check their project and get interview questions about the code they wrote.", ["Open an applicant with a project", "Tap \"Check their project\", then look at the interview questions"]],
     ["shield", "#/security", "See the security tests", "Your browser sends 10 real attacks to the live server and shows each one being blocked.", ["Tap \"Run the attacks now\""]],
@@ -1087,22 +1087,70 @@ async function candApplications() {
 }
 // ======================= QUICK CHECK (both roles) =======================
 const SAMPLE_AD = "Junior Web Developer, Petaling Jaya (hybrid). Build and look after our online ordering website and connect it to our stock system. You will build web pages with React, build a simple REST API with Node.js and Express, read and write data with SQL (PostgreSQL), and write tests with Jest. Nice to have: Docker basics.";
-function viewQuickCheck() {
+// GitHub username -> pick one of their public projects. Pasting a full project link still works.
+const ghUser = (v) => {
+  v = String(v || "").trim().replace(/^@/, "");
+  const m = /^(?:https?:\/\/)?github\.com\/([A-Za-z0-9-]{1,39})\/?$/i.exec(v);
+  if (m) return m[1];
+  return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(v) ? v : null;
+};
+function repoPicker(input) {
+  const status = h("p", { class: "small muted", hidden: true });
+  const select = h("select", { "aria-label": "Choose a project", hidden: true });
+  const find = h("button", { class: "btn secondary sm", type: "button", text: "Show their projects" });
+  const load = async () => {
+    const name = ghUser(input.value);
+    if (!name) { status.hidden = false; status.textContent = "Type a GitHub username (for example octocat), or paste a full project link."; return null; }
+    busy(find, true, "Looking up");
+    try {
+      const r = await post("/api/github/repos", { user: name });
+      status.hidden = false;
+      if (!r.repos.length) { status.textContent = `${name} has no public projects of their own yet.`; select.hidden = true; return null; }
+      status.textContent = `${r.repos.length} public project${r.repos.length > 1 ? "s" : ""} by ${name}, most recently updated first. Choose one, then continue:`;
+      select.replaceChildren(...r.repos.map((x) => h("option", { value: x.url, text: [x.name, x.language, x.pushedAt ? `updated ${new Date(x.pushedAt).toLocaleDateString("en-MY", { month: "short", year: "numeric" })}` : null].filter(Boolean).join(" · ") })));
+      select.hidden = false; select.value = r.repos[0].url; input.value = r.repos[0].url;
+      return r.repos[0].url;
+    } catch (x) { status.hidden = false; status.textContent = x.message; return null; } finally { busy(find, false); }
+  };
+  find.addEventListener("click", load);
+  select.addEventListener("change", () => { input.value = select.value; });
+  input.addEventListener("input", () => { find.hidden = !ghUser(input.value); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && ghUser(input.value)) { e.preventDefault(); load(); } });
+  find.hidden = !ghUser(input.value);
+  const ensure = load;
+  return { node: h("div", { class: "repo-pick" }, find, status, select), ensure };
+}
+async function viewQuickCheck() {
   frame({ title: "Quick check", back: "#/home" });
-  const repo = h("input", { id: "qc-repo", placeholder: "https://github.com/name/project", autocomplete: "off" });
+  const { jobs } = await get("/api/jobs");
+  const sme = state.user.role === "sme";
+  const repo = h("input", { id: "qc-repo", placeholder: "GitHub username, or a project link", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+  const picker = repoPicker(repo);
   const ad = h("textarea", { id: "qc-ad", rows: "6", maxlength: "20000", placeholder: "Paste the job ad here" });
+  const jobSel = h("select", { id: "qc-job" },
+    h("option", { value: "", text: jobs.length ? "Choose a job" : "No jobs yet: paste an ad below" }),
+    jobs.length ? h("optgroup", { label: sme ? "Your jobs" : "Open jobs on BuktiKerja" }, jobs.map((j) => h("option", { value: j.id, text: `${j.title} · ${cleanName(j.company)}` }))) : null,
+    h("option", { value: "paste", text: "Paste my own job ad" }));
+  const adWrap = h("div", { hidden: jobs.length > 0 }, h("label", { for: "qc-ad", text: "Job ad" }), ad);
+  const jobInfo = h("p", { class: "small muted", hidden: true });
+  jobSel.addEventListener("change", () => {
+    adWrap.hidden = jobSel.value !== "paste" && !(jobSel.value === "" && !jobs.length);
+    const j = jobs.find((x) => x.id === jobSel.value);
+    jobInfo.hidden = !j;
+    if (j) jobInfo.textContent = `Skills this job asks for: ${j.skills.map((x) => x.name).join(", ")}.`;
+  });
   const consent = h("input", { type: "checkbox" });
   const err = errBox();
   const out = h("div", {});
   const btn = h("button", { class: "btn primary block", type: "submit" }, icon("code"), "Check the code against this ad");
-  const sample = h("button", { class: "btn secondary block", type: "button", text: "Use the sample project and ad", onclick: () => { repo.value = "sample:kedai-tasks"; ad.value = SAMPLE_AD; consent.checked = true; } });
+  const sample = h("button", { class: "btn secondary block", type: "button", text: "Use the sample project and ad", onclick: () => { repo.value = "sample:kedai-tasks"; jobSel.value = "paste"; jobSel.dispatchEvent(new Event("change")); ad.value = SAMPLE_AD; consent.checked = true; } });
   const show = (r) => {
     const ev = r.evidence;
     const n = (s) => ev.skills.filter((x) => x.status === s).length;
     const pct = r.skills.length ? Math.round(((n("proven") + n("partial") * 0.5) / r.skills.length) * 100) : 0;
     const todo = ev.skills.filter((s) => s.status !== "proven");
     out.replaceChildren(
-      h("div", { class: "hero" }, h("p", { class: "eyebrow", text: "Result" }), h("div", { class: "hero-top" }, h("div", { class: "grow" }, h("h1", { text: `${n("proven")} of ${r.skills.length} skills proven` }), h("p", { class: "sub", text: `The ad asks for: ${r.skills.map((s) => s.name).join(", ")}.` })), ring(pct, `${pct}%`, "match")),
+      h("div", { class: "hero" }, h("p", { class: "eyebrow", text: "Result" }), h("div", { class: "hero-top" }, h("div", { class: "grow" }, h("h1", { text: `${n("proven")} of ${r.skills.length} skills proven` }), h("p", { class: "sub", text: `${r.job ? `${r.job.title} (${cleanName(r.job.company)})` : "The ad"} asks for: ${r.skills.map((s) => s.name).join(", ")}.` })), ring(pct, `${pct}%`, "match")),
         h("div", { class: "kpis" }, h("div", { class: "kpi" }, h("b", { text: n("proven") }), h("span", { text: "Proven" })), h("div", { class: "kpi" }, h("b", { text: n("partial") }), h("span", { text: "Partial" })), h("div", { class: "kpi" }, h("b", { text: n("missing") + n("not_analysed") }), h("span", { text: "Missing" })))),
       secHead("Evidence, with links to the exact lines"),
       h("div", { class: "card" }, evidenceView(ev)),
@@ -1112,15 +1160,21 @@ function viewQuickCheck() {
     out.scrollIntoView({ behavior: "smooth" });
   };
   render(
-    h("div", { class: "callout green" }, h("span", { class: "ico green" }, icon("shield")), h("p", { class: "small", text: "Paste any public GitHub project and any IT job ad. We read up to 40 files, find the skills the ad asks for, and show each one as Proven, Partial or Missing with links to the exact lines. Nothing is stored." })),
+    h("div", { class: "callout green" }, h("span", { class: "ico green" }, icon("shield")), h("p", { class: "small", text: "Type a GitHub username and pick one of their public projects (or paste a project link), then choose a job or paste any IT job ad. We read up to 40 files, find the skills the ad asks for, and show each one as Proven, Partial or Missing with links to the exact lines. Nothing is stored." })),
     h("form", { class: "card", novalidate: true, onsubmit: async (e) => {
       e.preventDefault(); showErr(err, "");
       busy(btn, true, "Reading the code");
-      try { show(await post("/api/quick-check", { github: repo.value.trim(), jobText: ad.value, consent: consent.checked })); }
+      try {
+        if (ghUser(repo.value)) { await picker.ensure(); return; } // show their projects to choose from first
+        const github = repo.value.trim();
+        if (!github) throw new Error("Type a GitHub username or paste a project link.");
+        const jobId = jobSel.value && jobSel.value !== "paste" ? jobSel.value : undefined;
+        show(await post("/api/quick-check", { github, jobId, jobText: jobId ? undefined : ad.value, consent: consent.checked }));
+      }
       catch (x) { showErr(err, x.message); } finally { busy(btn, false); }
     } },
-      h("label", { for: "qc-repo", text: "Public GitHub project" }), repo,
-      h("label", { for: "qc-ad", text: "Job ad" }), ad,
+      h("label", { for: "qc-repo", text: "GitHub username or project link" }), repo, picker.node,
+      h("label", { for: "qc-job", text: "Job" }), jobSel, jobInfo, adWrap,
       h("label", { class: "check small" }, consent, h("span", { text: "This is my project, or the owner agreed to this check." })),
       err, h("div", { class: "actions stack" }, btn, sample)),
     out,
@@ -1135,7 +1189,8 @@ async function viewProfile() {
   let candidateBits = null;
   if (u.role === "candidate") {
     const catalog = state.certs || (state.certs = (await get("/api/certs")).certs);
-    const gh = h("input", { id: "p-gh", placeholder: "https://github.com/name/project", value: u.profile.github || "" });
+    const gh = h("input", { id: "p-gh", placeholder: "GitHub username, or a project link", autocapitalize: "off", spellcheck: "false", value: u.profile.github || "" });
+    const ghPick = repoPicker(gh);
     const hl = h("input", { id: "p-hl", maxlength: "200", value: u.profile.headline || "" });
     const held = new Set(u.profile.certs || []);
     const certBoxes = catalog.map((c) => h("label", { class: "check small" }, h("input", { type: "checkbox", value: c.id, checked: held.has(c.id) }), h("span", {}, h("strong", { text: c.name }), h("span", { class: "muted", text: ` · ${c.provider}` }))));
@@ -1149,11 +1204,11 @@ async function viewProfile() {
     candidateBits = h("form", { class: "card", novalidate: true, onsubmit: async (e) => {
       e.preventDefault(); busy(save, true, "Saving");
       const certs = certBoxes.map((l) => l.querySelector("input")).filter((i) => i.checked).map((i) => i.value);
-      try { state.user = (await post("/api/me/profile", { github: gh.value.trim(), headline: hl.value, certs })).user; toast("Saved"); showErr(err, ""); }
+      try { if (ghUser(gh.value)) { await ghPick.ensure(); return; } state.user = (await post("/api/me/profile", { github: gh.value.trim(), headline: hl.value, certs })).user; toast("Saved"); showErr(err, ""); }
       catch (x) { showErr(err, x.message); } finally { busy(save, false); }
     } },
       h("h3", { text: "My project" }),
-      h("label", { for: "p-gh", text: "Public GitHub project link" }), gh,
+      h("label", { for: "p-gh", text: "GitHub username or project link" }), gh, ghPick.node,
       u.sample ? h("p", { class: "note", text: "Demo account: \"sample:kedai-tasks\" is the fictional sample project bundled with the app." }) : null,
       h("label", { for: "p-hl", text: "Headline" }), hl,
       h("h3", { class: "section-title", text: "My certificates" }),

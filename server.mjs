@@ -6,7 +6,7 @@ import { join, normalize, extname, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkJobAd } from "./lib/jobad.mjs";
 import { assess } from "./lib/evidence.mjs";
-import { parseRepoUrl, fetchRepo, MAX_FILES } from "./lib/github.mjs";
+import { parseRepoUrl, fetchRepo, listRepos, MAX_FILES } from "./lib/github.mjs";
 import { pickCitations, makeQuestions, grade } from "./lib/questions.mjs";
 import { aiEnabled, askJSON, MODEL } from "./lib/claude.mjs";
 import { answerHelp } from "./lib/help.mjs";
@@ -58,7 +58,7 @@ const sidCookie = (req, sid, maxAge) => `sid=${sid}; HttpOnly; SameSite=Strict; 
 
 // Per-IP limits: 300 actions a minute overall (a venue's shared Wi-Fi is one IP), 10 failed sign-ins per 15 minutes,
 // up to 3 analyses at a time.
-const hits = new Map(), failedLogins = new Map(), failedUnlocks = new Map(), helpHits = new Map(), busy = new Map();
+const hits = new Map(), failedLogins = new Map(), failedUnlocks = new Map(), helpHits = new Map(), repoHits = new Map(), busy = new Map();
 const DEMO_IDS = new Set(["u_sme_demo", "u_cand_demo"]);
 function tooMany(map, ip, windowMs, max, add = true) {
   const now = Date.now();
@@ -348,14 +348,32 @@ async function api(req, res, path, ip) {
   if (path === "/api/quick-check") {
     need(user);
     const github = str(body.github, 200);
-    const jobText = str(body.jobText, 20000);
-    if (jobText.length < 30) return fail(res, 400, "Paste the job ad first (at least a few lines)");
+    let ad, job = null;
+    if (body.jobId) {
+      // A job already on BuktiKerja: use its own skill list. Job seekers can pick open jobs; employers their own jobs.
+      const j = db.jobs.get(str(body.jobId, 40));
+      if (!j || (user.role === "sme" ? j.smeId !== user.id : j.status !== "open")) return fail(res, 404, "Job not found");
+      ad = { requiredSkills: j.skills.map((id) => ({ id, name: skillName(id) })), findings: [] };
+      job = { id: j.id, title: j.title, company: j.company };
+    } else {
+      const jobText = str(body.jobText, 20000);
+      if (jobText.length < 30) return fail(res, 400, "Choose a job, or paste a job ad (at least a few lines)");
+      ad = checkJobAd({ title: str(body.title, 200), text: jobText, level: ["intern", "fresh", "mid", "senior"].includes(body.level) ? body.level : "fresh" });
+    }
     if (github !== "sample:kedai-tasks" && body.consent !== true) return fail(res, 400, "Confirm the project is yours or you have the owner's permission");
-    const ad = checkJobAd({ title: str(body.title, 200), text: jobText, level: ["intern", "fresh", "mid", "senior"].includes(body.level) ? body.level : "fresh" });
     const ids = ad.requiredSkills.map((s) => s.id);
     if (!ids.length) return fail(res, 400, "We could not find IT skills in this ad. Try an ad for a technical role.");
     const evidence = await runEvidence(github, ids, ip);
-    return send(res, 200, { skills: ad.requiredSkills, findings: ad.findings, evidence, plans: Object.fromEntries(ids.map((i) => [i, RESOURCES[i] || null])) });
+    return send(res, 200, { job, skills: ad.requiredSkills, findings: ad.findings, evidence, plans: Object.fromEntries(ids.map((i) => [i, RESOURCES[i] || null])) });
+  }
+
+  // ----- Any signed-in user: list a GitHub user's public projects to pick from -----
+  if (path === "/api/github/repos") {
+    need(user);
+    const name = str(body.user, 60).replace(/^@/, "");
+    if (tooMany(repoHits, ip, 10 * 60_000, 20)) return fail(res, 429, "Too many lookups. Try again in a few minutes, or paste a project link.");
+    try { return send(res, 200, { user: name, repos: await listRepos(name) }); }
+    catch (e) { return fail(res, e.user ? 400 : 502, e.user ? e.message : "Could not reach GitHub. Try again, or paste a project link."); }
   }
 
   // ----- SME: certificate market insight (counts only, no names) -----

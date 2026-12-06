@@ -308,3 +308,8 @@ ul.ticks .mark { flex: 0 0 20px; height: 20px; border-radius: 999px; display: gr
 ul.ticks li.ok .mark { background: var(--proven-bg); color: var(--proven); }
 ul.ticks li.no .mark { background: var(--partial-bg); color: var(--partial); }
 details.card.how summary { font-weight: 600; cursor: pointer; }
+
+/* GitHub project picker */
+.repo-pick { display: grid; gap: 6px; margin: 6px 0 4px; }
+.repo-pick .btn { justify-self: start; }
+.repo-pick p { margin: 0; }
