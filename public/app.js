@@ -16,11 +16,37 @@ function h(tag, attrs = {}, ...kids) {
   for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false && kid !== "") el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
   return el;
 }
-async function call(method, path, body) {
+// Shared demo accounts are read-only for visitors. The team unlocks changes once per session with the demo password.
+function askDemoPassword() {
+  return new Promise((resolve) => {
+    const input = h("input", { type: "password", id: "demo-pw", autocomplete: "off", maxlength: "200" });
+    const msg = h("p", { class: "error", role: "alert", hidden: true });
+    const dlg = h("dialog", { class: "card demo-lock" });
+    const done = (v) => { dlg.close(); dlg.remove(); resolve(v); };
+    dlg.append(h("form", { onsubmit: async (e) => {
+      e.preventDefault();
+      try { await call("POST", "/api/demo-unlock", { password: input.value }, true); done(true); }
+      catch (x) { msg.textContent = x.message; msg.hidden = false; input.value = ""; input.focus(); }
+    } },
+      h("h3", { text: "Demo account: read-only" }),
+      h("p", { class: "small", text: "Anyone can look around and run checks. Saving or changing anything on this shared demo account needs the team's demo password. To try it with your own data, create a free account instead." }),
+      h("label", { for: "demo-pw", text: "Demo password" }), input, msg,
+      h("div", { class: "actions row" },
+        h("button", { class: "btn secondary", type: "button", text: "Cancel", onclick: () => done(false) }),
+        h("button", { class: "btn primary", type: "submit", text: "Unlock" }))));
+    dlg.addEventListener("cancel", () => done(false));
+    document.body.append(dlg); dlg.showModal(); input.focus();
+  });
+}
+async function call(method, path, body, noUnlock = false) {
   const res = await fetch(path, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin" });
   let data = {};
   try { data = await res.json(); } catch { /* empty */ }
   if (res.status === 401 && state.user) { state.user = null; go("#/login"); }
+  if (res.status === 423 && data.demoLocked && !noUnlock) {
+    if (await askDemoPassword()) return call(method, path, body, true);
+    throw new Error("Not saved: this demo account is read-only.");
+  }
   if (!res.ok) throw new Error(data.error || "Something went wrong. Please try again.");
   return data;
 }

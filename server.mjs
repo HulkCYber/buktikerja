@@ -1,4 +1,5 @@
 // BuktiKerja demo server. Node 20+ with no dependencies: `node server.mjs`
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join, normalize, extname, relative, sep } from "node:path";
@@ -56,7 +57,7 @@ const sidCookie = (req, sid, maxAge) => `sid=${sid}; HttpOnly; SameSite=Strict; 
 
 // Per-IP limits: 300 actions a minute overall (a venue's shared Wi-Fi is one IP), 10 failed sign-ins per 15 minutes,
 // up to 3 analyses at a time.
-const hits = new Map(), failedLogins = new Map(), busy = new Map();
+const hits = new Map(), failedLogins = new Map(), failedUnlocks = new Map(), busy = new Map();
 const DEMO_IDS = new Set(["u_sme_demo", "u_cand_demo"]);
 function tooMany(map, ip, windowMs, max, add = true) {
   const now = Date.now();
@@ -242,6 +243,30 @@ async function api(req, res, path, ip) {
   if (req.method !== "POST") return fail(res, 405, "Method not allowed");
   if (tooMany(hits, ip, 60_000, 300)) return fail(res, 429, "Too many requests. Wait a minute and try again.");
   const body = await readBody(req);
+
+  // ----- shared demo accounts: changes need the team's demo password -----
+  // Visitors can look around and run checks, but saving, posting, applying or changing a status on the
+  // two shared demo accounts needs DEMO_EDIT_PASSWORD (set in the hosting dashboard, never in code).
+  // With no password set, the demo accounts are read-only for everyone.
+  if (path === "/api/demo-unlock") {
+    need(user);
+    if (!DEMO_IDS.has(user.id)) return fail(res, 400, "Only the shared demo accounts need unlocking");
+    if (tooMany(failedUnlocks, ip, 15 * 60_000, 9, false)) return fail(res, 429, "Too many wrong passwords. Try again in 15 minutes.");
+    const want = process.env.DEMO_EDIT_PASSWORD || "";
+    const got = String(body.password || "").slice(0, 200);
+    const ok = want.length > 0 && timingSafeEqual(createHash("sha256").update(got).digest(), createHash("sha256").update(want).digest());
+    if (!ok) { tooMany(failedUnlocks, ip, 15 * 60_000, 10); return fail(res, 403, want ? "Wrong demo password" : "Editing the demo accounts is switched off"); }
+    db.sessions.get(sid).demoEdit = true;
+    return send(res, 200, { ok: true });
+  }
+  // Role checks first, so a wrong-role request still gets its normal 403.
+  const role = user?.role;
+  const demoWrite = path === "/api/me/profile" || (role === "sme" && path === "/api/jobs") || (role === "candidate" && /^\/api\/jobs\/[\w-]{1,40}\/apply$/.test(path)) || (role === "sme" && /^\/api\/applications\/[\w-]{1,40}\/status$/.test(path));
+  // A bad project link is refused by the normal check below (nothing is saved), so the security tests see the real defence.
+  const badLink = path === "/api/me/profile" && body.github !== undefined && ((g) => g && g !== "sample:kedai-tasks" && !parseRepoUrl(g))(str(body.github, 200));
+  if (demoWrite && !badLink && user && DEMO_IDS.has(user.id) && !db.sessions.get(sid)?.demoEdit) {
+    return send(res, 423, { error: "This is a shared demo account, so changes need the team's demo password.", demoLocked: true });
+  }
 
   // ----- accounts -----
   if (path === "/api/demo-login") {

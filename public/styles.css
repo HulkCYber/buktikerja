@@ -282,3 +282,5 @@ ul.plain { margin: 4px 0 0; padding-left: 20px; }
   .bar, .tabs, .actions, .no-print { display: none !important; }
   body, .app { background: #fff; box-shadow: none; }
 }
+dialog.demo-lock { max-width: 360px; width: calc(100% - 32px); border: 1px solid var(--line); }
+dialog.demo-lock::backdrop { background: rgba(15, 23, 42, .55); }
