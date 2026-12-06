@@ -24,6 +24,8 @@ On the sign-in page, tap **Demo: SME employer** (Farah) or **Demo: job seeker** 
 
 Open **https://buktikerja.onrender.com/#/security** and tap **Run the attacks now**. Your browser sends real attacks to the live server and shows each request, the real reply and the defence. The 10 attacks cover SSRF, prompt injection, fake citations, broken access control, CSRF, data exposure, password guessing and script injection. All 10 were blocked on 6 Dec 2026.
 
+Role separation is tested too: `node role-check.mjs <url>` runs 29 checks that employers and job seekers cannot reach each other's features or anyone else's jobs, applicants or answers.
+
 Key defences: GitHub-only URL allowlist, repo text treated as untrusted data, a no-AI verifier, role and owner checks, JSON-only API with SameSite=Strict cookies, scrypt passwords with a sign-in limit, and a strict Content Security Policy.
 
 Privacy: no IC/MyKad number, race, religion or health data is collected. Consent is asked before any project is read, and users can download or delete their data.

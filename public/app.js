@@ -194,6 +194,7 @@ const TOUR = {
   ],
   candidate: [
     ["home", "#/home", "How job-ready you are", "Your readiness for the open jobs, based on skills proven in your own code, and your next best step.", ["Look at your readiness score", "Read your next best step"]],
+    ["check", "#/proof", "Your proof", "Every skill your code proves, the exact lines behind it, and why a skill is only partly proven.", ["Open a proven skill to see the lines of code", "Read \"How a skill gets proven\"", "Check \"Claims that did not count\""]],
     ["user", "#/profile", "Your project and certificates", "Link a public GitHub project and tick the certificates you hold, grouped by category.", ["See the project link (the demo uses a fictional sample project)", "Open a certificate category", "Saving on the demo needs the team's demo password; create a free account to save your own"]],
     ["briefcase", "#/jobs", "Jobs that fit you", "Every open job with how well your proven skills match it.", ["Compare the match for each job", "Open \"IT Support and Cloud Executive\""]],
     ["list", "#/jobs/j_demo_cloud", "What this job still needs", "For one job: which skills are proven, which are missing, and which certificates count.", ["Look at the missing skills", "See how Azure Fundamentals counts for the AWS requirement"]],
@@ -286,8 +287,8 @@ async function route() {
       case "welcome": return viewWelcome(0);
       case "home": return state.user.role === "sme" ? smeHome() : candHome();
       case "jobs":
-        if (parts[1] === "new") return smeNewJob();
-        if (parts[1] && parts[2] === "apply") return candApply(parts[1]);
+        if (parts[1] === "new") return state.user.role === "sme" ? smeNewJob() : go("#/jobs");
+        if (parts[1] && parts[2] === "apply") return state.user.role === "candidate" ? candApply(parts[1]) : go(`#/jobs/${parts[1]}`);
         if (parts[1]) return state.user.role === "sme" ? smeJob(parts[1]) : candJob(parts[1]);
         return state.user.role === "sme" ? smeJobs() : candJobs();
       case "applications":
@@ -298,6 +299,7 @@ async function route() {
       case "roadmap": return viewRoadmap();
       case "tour": return viewTour(Number(parts[1]) || 0);
       case "grow": return state.user.role === "candidate" ? candGrow() : go("#/home");
+      case "proof": return state.user.role === "candidate" ? viewProof() : go("#/home");
       case "profile": return viewProfile();
       default: return go("#/home");
     }
@@ -452,6 +454,69 @@ function evidenceView(ev) {
   ];
 }
 
+// Job seeker: every skill their code proves, and exactly how it was proven.
+async function viewProof() {
+  frame({ title: "My proof", back: "#/home" });
+  const [me, { jobs }] = await Promise.all([get("/api/me").then((r) => r.user), get("/api/jobs")]);
+  state.user = me;
+  const ev = me.profile.evidence;
+  const again = h("button", { class: "btn secondary block", type: "button", text: ev ? "Check my project again" : "Check my project" });
+  const err = errBox();
+  again.addEventListener("click", async () => {
+    busy(again, true, "Reading your code");
+    try { await post("/api/me/evidence"); viewProof(); } catch (x) { showErr(err, x.message); busy(again, false); }
+  });
+  if (!ev) return render(h("div", { class: "card" }, h("p", { class: "muted", text: me.profile.github ? "Check your project to see which skills it proves, with the exact lines of code." : "Add a public GitHub project link in your profile first." }),
+    me.profile.github ? again : h("a", { class: "btn primary block", href: "#/profile", text: "Add my project" }), err));
+  const by = (st) => ev.skills.filter((x) => x.status === st);
+  const proven = by("proven"), partial = by("partial");
+  const asked = (id) => jobs.filter((j) => j.skills.some((x) => x.id === id)).length;
+  const found = new Set(ev.skills.map((x) => x.id));
+  const notYet = [...new Map(jobs.flatMap((j) => j.skills).filter((x) => !found.has(x.id) || by("missing").some((m) => m.id === x.id)).map((x) => [x.id, x])).values()];
+  const own = ev.repo.ownership || "";
+  const ownOk = !/could not|only/.test(own);
+  const tick = (ok, text) => h("li", { class: ok ? "ok" : "no" }, h("span", { class: "mark", "aria-hidden": "true", text: ok ? "✓" : "–" }), h("span", { text }));
+  const skillCard = (sk, openFirst) => h("div", { class: "card proof-skill" },
+    h("div", { class: "row" }, h("h3", { text: sk.name }), h("span", { class: `tag ${sk.status}`, text: STATUS[sk.status] })),
+    asked(sk.id) ? h("p", { class: "tiny muted", text: `Asked for in ${asked(sk.id)} open job${asked(sk.id) > 1 ? "s" : ""}` }) : null,
+    h("ul", { class: "ticks" },
+      tick(sk.citations.length >= 2, `${sk.citations.length} place${sk.citations.length === 1 ? "" : "s"} in your code, each checked line by line (Proven needs 2)`),
+      tick(ownOk, ownOk ? `Ownership: ${own} (needs at least 30%)` : `Ownership: ${own || "not confirmed"}`)),
+    sk.status !== "proven" ? h("p", { class: "small", text: `Why not Proven yet: ${sk.reason}.` }) : null,
+    sk.citations.map((c, k) => h("details", { open: openFirst && k === 0 ? true : null },
+      h("summary", { text: `${c.path}, lines ${c.start} to ${c.end}` }),
+      h("p", { class: "tiny muted", text: `${c.source === "ai" ? "Suggested by AI" : "Found by a code pattern"}, then verified: the quoted line is really on these lines${c.url ? " at this commit" : ""}.` }),
+      codeBlock(c),
+      c.url ? h("a", { class: "small", href: c.url, target: "_blank", rel: "noopener noreferrer", text: "Open these lines on GitHub" }) : null)),
+    sk.status !== "proven" ? h("a", { class: "btn secondary sm", href: "#/grow", text: "How to prove it fully" }) : null);
+  render(
+    h("div", { class: "hero" }, h("p", { class: "eyebrow", text: "Proof from your own code" }),
+      h("h1", { text: `${proven.length} skill${proven.length === 1 ? "" : "s"} proven` }),
+      h("p", { class: "sub", text: ev.repo.sample ? `${ev.repo.label} · ${ev.repo.filesRead} files read · ${own}` : `${ev.repo.label} · commit ${String(ev.repo.sha).slice(0, 7)} · ${ev.repo.filesRead} of ${ev.repo.totalCodeFiles} code files read · ${own}` })),
+    h("div", { class: "stats" }, h("div", { class: "stat" }, h("b", { text: proven.length }), h("span", { text: "Proven" })), h("div", { class: "stat" }, h("b", { text: partial.length }), h("span", { text: "Partial" })), h("div", { class: "stat" }, h("b", { text: notYet.length }), h("span", { text: "Not yet" }))),
+    h("details", { class: "card how" }, h("summary", { text: "How a skill gets proven" }),
+      h("ol", { class: "small" },
+        h("li", { text: "We read up to 40 files of your public project, pinned to one commit so the proof can't change later." }),
+        h("li", { text: "Code patterns, and AI when it's on, suggest lines that show each skill." }),
+        h("li", { text: "A checker that uses no AI re-opens every file and confirms the quoted line is really there. Anything that doesn't match is rejected." }),
+        h("li", { text: "Proven needs 2 or more verified places and at least 30% of the commits. It shows who committed the code, not who typed it." }))),
+    proven.length ? [secHead("Proven skills"), proven.map((x, i) => skillCard(x, i === 0))] : null,
+    partial.length ? [secHead("Partly proven"), partial.map((x) => skillCard(x, false))] : null,
+    notYet.length ? [secHead("Not in your code yet", "#/grow", "Learning plan"), h("div", { class: "card" }, h("p", { class: "small muted", text: "Open jobs ask for these, but your project doesn't show them yet." }),
+      h("div", { class: "chips" }, notYet.map((x) => h("span", { class: "tag missing", text: x.name }))))] : null,
+    ev.rejected.length ? [secHead("Claims that did not count"), h("div", { class: "card" },
+      h("p", { class: "small muted", text: "These claims pointed to code that isn't in your project, so they count for nothing. Employers see them too, so fix or remove them." }),
+      h("ul", { class: "plain small" }, ev.rejected.map((r) => h("li", {}, h("strong", { text: `${r.note || r.path}: ` }), h("span", { text: r.reason })))))] : null,
+    secHead("What employers see"),
+    h("div", { class: "card" }, h("ul", { class: "plain small" },
+      h("li", { text: "The same skills, lines of code and GitHub links you see here, when you apply." }),
+      h("li", { text: "Claims that did not count, shown openly." }),
+      h("li", { text: "Your certificates, marked as self-reported." }),
+      h("li", { text: "Never your email address." }))),
+    h("div", { class: "actions" }, again), err,
+    ev.checkedAt ? h("p", { class: "tiny muted", text: `Checked ${new Date(ev.checkedAt).toLocaleString("en-MY", { dateStyle: "medium", timeStyle: "short" })}.` }) : null,
+  );
+}
 // ======================= SME =======================
 async function smeHome() {
   frame({ title: "Home" });
@@ -906,7 +971,7 @@ async function candHome() {
       ev ? [
         h("p", { class: "tiny muted", text: ev.repo.sample ? `${ev.repo.label} · ${ev.repo.filesRead} files read` : `${ev.repo.label} · commit ${String(ev.repo.sha).slice(0, 7)}` }),
         ev.skills.map((s) => { const [w, c] = meterFor(s.status); return h("div", { class: "skillbar" }, h("div", { class: "row" }, h("span", { text: s.name }), h("span", { class: `tag ${s.status}`, text: STATUS[s.status] })), meter(w, c, STATUS[s.status])); }),
-        h("details", {}, h("summary", { text: "See the code behind each skill" }), evidenceView(ev)),
+        h("a", { class: "btn primary block", href: "#/proof", text: "See how each skill is proven" }),
       ] : h("p", { class: "muted", text: p.github ? "Check your project to see which skills it proves." : "Add a project link in your profile first." }),
       p.github ? h("div", { class: "actions" }, evBtn) : h("a", { class: "btn primary block", href: "#/profile", text: "Add my project" }), evErr),
     secHead("Jobs for you", "#/jobs"),

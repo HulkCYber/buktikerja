@@ -296,3 +296,15 @@ dialog.help-dlg::backdrop { background: rgba(15, 23, 42, .55); }
 .msg.me { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
 .msg.bot { align-self: flex-start; background: var(--soft); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
 .msg .row.wrap { margin-top: 6px; }
+
+/* My proof */
+.proof-skill h3 { margin: 0; font-size: 1rem; }
+.proof-skill details { border-top: 1px solid var(--line); padding: 8px 0 2px; margin-top: 8px; }
+.proof-skill summary { font-size: .85rem; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.proof-skill .btn { margin-top: 10px; }
+ul.ticks { list-style: none; margin: 10px 0 4px; padding: 0; font-size: .86rem; }
+ul.ticks li { display: flex; gap: 8px; align-items: flex-start; padding: 2px 0; }
+ul.ticks .mark { flex: 0 0 20px; height: 20px; border-radius: 999px; display: grid; place-items: center; font-size: .75rem; font-weight: 700; }
+ul.ticks li.ok .mark { background: var(--proven-bg); color: var(--proven); }
+ul.ticks li.no .mark { background: var(--partial-bg); color: var(--partial); }
+details.card.how summary { font-weight: 600; cursor: pointer; }

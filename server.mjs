@@ -270,7 +270,7 @@ async function api(req, res, path, ip) {
   }
   // Role checks first, so a wrong-role request still gets its normal 403.
   const role = user?.role;
-  const demoWrite = path === "/api/me/profile" || (role === "sme" && path === "/api/jobs") || (role === "candidate" && /^\/api\/jobs\/[\w-]{1,40}\/apply$/.test(path)) || (role === "sme" && /^\/api\/applications\/[\w-]{1,40}\/status$/.test(path));
+  const demoWrite = (role === "candidate" && path === "/api/me/profile") || (role === "sme" && path === "/api/jobs") || (role === "candidate" && /^\/api\/jobs\/[\w-]{1,40}\/apply$/.test(path)) || (role === "sme" && /^\/api\/applications\/[\w-]{1,40}\/status$/.test(path));
   // A bad project link is refused by the normal check below (nothing is saved), so the security tests see the real defence.
   const badLink = path === "/api/me/profile" && body.github !== undefined && ((g) => g && g !== "sample:kedai-tasks" && !parseRepoUrl(g))(str(body.github, 200));
   if (demoWrite && !badLink && user && DEMO_IDS.has(user.id) && !db.sessions.get(sid)?.demoEdit) {
