@@ -54,8 +54,10 @@ async function readBody(req, limit = 64 * 1024) {
 const cookies = (req) => Object.fromEntries(String(req.headers.cookie || "").split(";").map((c) => c.trim().split("=")).filter((p) => p[0]).map(([k, ...v]) => [k, v.join("=")]));
 const sidCookie = (req, sid, maxAge) => `sid=${sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${req.headers["x-forwarded-proto"] === "https" ? "; Secure" : ""}`;
 
-// Per-IP limits: 60 requests a minute overall, 10 failed sign-ins per 15 minutes, one analysis at a time.
-const hits = new Map(), failedLogins = new Map(), busy = new Set();
+// Per-IP limits: 300 actions a minute overall (a venue's shared Wi-Fi is one IP), 10 failed sign-ins per 15 minutes,
+// up to 3 analyses at a time.
+const hits = new Map(), failedLogins = new Map(), busy = new Map();
+const DEMO_IDS = new Set(["u_sme_demo", "u_cand_demo"]);
 function tooMany(map, ip, windowMs, max, add = true) {
   const now = Date.now();
   const h = (map.get(ip) || []).filter((t) => now - t < windowMs);
@@ -118,8 +120,8 @@ async function aiCitations(files, skillIds) {
 
 // github: "sample:kedai-tasks" or a GitHub URL. Throws user-facing errors.
 async function runEvidence(github, skillIds, ip) {
-  if (busy.has(ip)) throw httpError(429, "One analysis at a time, please wait for the current one.");
-  busy.add(ip);
+  if ((busy.get(ip) || 0) >= 3) throw httpError(429, "Too many checks running from your network. Please wait a few seconds.");
+  busy.set(ip, (busy.get(ip) || 0) + 1);
   try {
     if (github === "sample:kedai-tasks") {
       const files = await loadSampleFiles();
@@ -135,7 +137,7 @@ async function runEvidence(github, skillIds, ip) {
     const ai = await aiCitations(repo.files, skillIds);
     const result = assess({ files: repo.files, skillIds, aiCitations: ai, ownership: repo.ownership, linkFor: repo.linkFor });
     return { ...result, repo: { label: `${repo.owner}/${repo.repo}`, sha: repo.sha, filesRead: repo.files.length, totalCodeFiles: repo.totalCodeFiles, maxFiles: MAX_FILES, ownership: repo.ownership.reason, sample: false } };
-  } finally { busy.delete(ip); }
+  } finally { const n = (busy.get(ip) || 1) - 1; if (n > 0) busy.set(ip, n); else busy.delete(ip); }
 }
 
 // ---------- views ----------
@@ -238,13 +240,14 @@ async function api(req, res, path, ip) {
   }
 
   if (req.method !== "POST") return fail(res, 405, "Method not allowed");
-  if (tooMany(hits, ip, 60_000, 60)) return fail(res, 429, "Too many requests. Wait a minute and try again.");
+  if (tooMany(hits, ip, 60_000, 300)) return fail(res, 429, "Too many requests. Wait a minute and try again.");
   const body = await readBody(req);
 
   // ----- accounts -----
   if (path === "/api/demo-login") {
     if (!DEMO) return fail(res, 404, "Not found");
     const u = db.users.get(body.role === "sme" ? "u_sme_demo" : "u_cand_demo");
+    if (!u) return fail(res, 503, "The demo account is being reset. Try again in a minute.");
     const s = createSession(u.id);
     return send(res, 200, { user: publicUser(u, true) }, { "set-cookie": sidCookie(req, s, 28800) });
   }
@@ -300,6 +303,7 @@ async function api(req, res, path, ip) {
   if (path === "/api/me/delete") {
     need(user);
     if (body.confirm !== "DELETE") return fail(res, 400, "Type DELETE to confirm");
+    if (DEMO_IDS.has(user.id)) return fail(res, 403, "The shared demo accounts can't be deleted. Sign up to try deleting your own data.");
     for (const [k, a] of db.applications) if (a.candidateId === user.id) db.applications.delete(k);
     for (const [k, s] of db.sessions) if (s.userId === user.id) db.sessions.delete(k);
     db.users.delete(user.id);
