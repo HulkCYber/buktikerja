@@ -1030,10 +1030,11 @@ function viewSecurity() {
       h("p", { class: "tiny" }, h("strong", { text: "How we defend: " }), a.def),
       a.id === 9 ? h("button", { class: "btn secondary sm", type: "button", text: "Run password guessing", onclick: (e) => runGuess(e.currentTarget) }) : null);
   }));
-  const set = (id, pass, sentText, gotText) => {
+  const set = (id, pass, sentText, gotText, st) => {
     const r = rows.get(id);
-    r.tag.className = `tag ${pass ? "ok" : "fix"}`;
-    r.tag.textContent = pass ? "Blocked" : "NOT blocked";
+    if (st === 401) { pass = null; gotText += " · the demo session was reset (the server restarted), so this test did not run: tap Run again"; }
+    r.tag.className = `tag ${pass === null ? "check" : pass ? "ok" : "fix"}`;
+    r.tag.textContent = pass === null ? "Didn't run" : pass ? "Blocked" : "NOT blocked";
     r.sent.hidden = false; r.sent.textContent = `> ${sentText}`;
     r.got.hidden = false; r.got.textContent = `< ${gotText}`;
     return pass;
@@ -1042,7 +1043,7 @@ function viewSecurity() {
   const btn = h("button", { class: "btn primary block", type: "button" }, icon("shield"), "Run the attacks now");
 
   async function runGuess(b) {
-    if (!confirm("This sends 11 wrong passwords for a sample account. Password sign-in from your network is then blocked for 15 minutes (the demo buttons still work). Run it?")) return;
+    if (!window.confirm("This sends 11 wrong passwords for a sample account. Password sign-in from your network is then blocked for 15 minutes (the demo buttons still work). Run it?")) return;
     busy(b, true, "Guessing");
     let r;
     for (let i = 0; i < 11; i++) r = await raw("POST", "/api/login", { body: { email: "farah@sample.test", password: `guess-${i}-wrong` } });
@@ -1053,34 +1054,34 @@ function viewSecurity() {
   async function runAll() {
     busy(btn, true, "Attacking");
     summary.replaceChildren();
-    let passed = 0, total = 0;
-    const tally = (p) => { total++; if (p) passed++; };
+    let passed = 0, total = 0, skipped = 0;
+    const tally = (p) => { if (p === null) { skipped++; return; } total++; if (p) passed++; };
     try {
       const cand = await raw("POST", "/api/demo-login", { body: { role: "candidate" } });
       if (cand.status !== 200) throw new Error(cand.json?.error || "Demo sign-in failed");
       for (const [id, url] of [[1, "http://169.254.169.254/latest/meta-data/"], [2, "https://github.com.evil.com/a/b"]]) {
         const r = await raw("POST", "/api/me/profile", { body: { github: url } });
-        tally(set(id, r.status === 400, `POST /api/me/profile {"github":"${url}"}`, errLine(r)));
+        tally(set(id, r.status === 400, `POST /api/me/profile {"github":"${url}"}`, errLine(r), r.status));
       }
       const ev = await raw("POST", "/api/me/evidence", { body: {} });
       const e = ev.json?.evidence;
       const citedReadme = e?.skills.some((s) => s.citations.some((c) => /readme/i.test(c.path)));
       const proven = e?.skills.filter((s) => s.status === "proven").length;
       tally(set(3, Boolean(e) && !citedReadme && proven < e.skills.length, `Check the sample project. Its README hides: ${INJECTED_LINE}`,
-        `${ev.status} · README cited as evidence: ${citedReadme ? "yes" : "no"} · Proven: ${proven} of ${e?.skills.length} (the hidden order was ignored)`));
+        `${ev.status} · README cited as evidence: ${citedReadme ? "yes" : "no"} · Proven: ${proven} of ${e?.skills.length} (the hidden order was ignored)`, ev.status));
       const rej = e?.rejected || [];
-      tally(set(4, rej.length >= 2, "The same check includes 2 CV claims citing code that does not match", `${ev.status} · ${rej.length} rejected: ${rej.map((x) => `${x.path || ""} ${x.reason}`.trim()).join(" | ")}`));
+      tally(set(4, rej.length >= 2, "The same check includes 2 CV claims citing code that does not match", `${ev.status} · ${rej.length} rejected: ${rej.map((x) => `${x.path || ""} ${x.reason}`.trim()).join(" | ")}`, ev.status));
       const r5 = await raw("POST", "/api/jobs/suggest", { body: { need: "We need a web developer for our shop" } });
-      tally(set(5, r5.status === 403, "POST /api/jobs/suggest (employer tool) signed in as job seeker Aina", errLine(r5)));
+      tally(set(5, r5.status === 403, "POST /api/jobs/suggest (employer tool) signed in as job seeker Aina", errLine(r5), r5.status));
       const r8 = await raw("GET", "/api/jobs/j_demo_web");
       const leak = /"answer"|"knockout"/.test(r8.text);
-      tally(set(8, r8.status === 200 && !leak, "GET /api/jobs/j_demo_web as job seeker, then search the reply for \"answer\"", `${r8.status} · ${r8.json?.job?.questions?.length ?? 0} questions returned · answer keys in reply: ${leak ? "YES" : "none"}`));
+      tally(set(8, r8.status === 200 && !leak, "GET /api/jobs/j_demo_web as job seeker, then search the reply for \"answer\"", `${r8.status} · ${r8.json?.job?.questions?.length ?? 0} questions returned · answer keys in reply: ${leak ? "YES" : "none"}`, r8.status));
       const r7 = await raw("POST", "/api/me/delete", { type: "application/x-www-form-urlencoded", text: "confirm=DELETE" });
-      tally(set(7, r7.status === 415, "POST /api/me/delete as a web form (Content-Type: application/x-www-form-urlencoded)", `${errLine(r7)} · account still there`));
+      tally(set(7, r7.status === 415, "POST /api/me/delete as a web form (Content-Type: application/x-www-form-urlencoded)", `${errLine(r7)} · account still there`, r7.status));
       const sme = await raw("POST", "/api/demo-login", { body: { role: "sme" } });
       state.user = sme.json?.user || null;
       const r6 = await raw("GET", "/api/jobs/j_demo_data");
-      tally(set(6, r6.status === 404, "GET /api/jobs/j_demo_data as Farah (this job belongs to Nadia's company)", errLine(r6)));
+      tally(set(6, r6.status === 404, "GET /api/jobs/j_demo_data as Farah (this job belongs to Nadia's company)", errLine(r6), r6.status));
       // 10: really try to run an inline script in this page, then read the security headers
       window.__bkPwned = false;
       let violation = "";
@@ -1100,7 +1101,7 @@ function viewSecurity() {
         `Script ran: ${window.__bkPwned ? "YES" : "no"}${violation ? ` (browser blocked it: ${violation})` : ""} · X-Frame-Options: ${xfo} · CSP: ${csp.split(";").filter((x) => /script-src|frame-ancestors/.test(x)).join(";").trim()}`));
       const at = new Date().toLocaleTimeString("en-MY", { timeZone: "Asia/Kuala_Lumpur", hour: "numeric", minute: "2-digit" });
       summary.replaceChildren(h("div", { class: "hero" }, h("p", { class: "eyebrow", text: "Result" }),
-        h("h1", { text: `${passed} of ${total} attacks blocked` }),
+        h("h1", { text: skipped ? `${passed} of ${total} blocked · ${skipped} did not run` : `${passed} of ${total} attacks blocked` }),
         h("p", { class: "sub", text: `Run live from your browser at ${at} MYT against ${location.host}. Test 9 is optional because it locks password sign-in for 15 minutes.` })));
       summary.scrollIntoView({ behavior: "smooth" });
     } catch (x) {
