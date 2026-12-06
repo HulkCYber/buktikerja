@@ -1018,6 +1018,20 @@ const errLine = (r) => `${r.status} ${r.json?.error ? JSON.stringify({ error: r.
 function viewSecurity() {
   frame({ title: "Live security demo", back: state.user ? "#/home" : "#/login", tabs: false });
   const rows = new Map();
+  const results = new Map();
+  let lastAt = "";
+  function drawSummary() {
+    const ran = [...results.values()].filter((v) => v !== null);
+    if (!ran.length) return summary.replaceChildren();
+    const blocked = ran.filter(Boolean).length;
+    const skipped = [...results.values()].filter((v) => v === null).length;
+    const sub = results.has(9)
+      ? `All ${ran.length} attacks run live from your browser${lastAt ? ` (${lastAt} MYT)` : ""} against ${location.host}.`
+      : `Run live from your browser${lastAt ? ` at ${lastAt} MYT` : ""} against ${location.host}. Attack 9, password guessing, has its own button below because it locks password sign-in for 15 minutes: run it to complete all 10.`;
+    summary.replaceChildren(h("div", { class: "hero" }, h("p", { class: "eyebrow", text: `Result · ${ran.length} of 10 attacks run` }),
+      h("h1", { text: `${blocked} of ${ran.length} attacks blocked${skipped ? ` · ${skipped} did not run` : ""}` }),
+      h("p", { class: "sub", text: sub })));
+  }
   const list = h("div", { class: "stack" }, ATTACKS.map((a) => {
     const tag = h("span", { class: "tag missing", text: a.id === 9 ? "Optional" : "Not run" });
     const sent = h("pre", { class: "code wrap", hidden: true });
@@ -1037,6 +1051,8 @@ function viewSecurity() {
     r.tag.textContent = pass === null ? "Didn't run" : pass ? "Blocked" : "NOT blocked";
     r.sent.hidden = false; r.sent.textContent = `> ${sentText}`;
     r.got.hidden = false; r.got.textContent = `< ${gotText}`;
+    results.set(id, pass);
+    drawSummary();
     return pass;
   };
   const summary = h("div", {});
@@ -1099,10 +1115,8 @@ function viewSecurity() {
       tally(set(10, window.__bkPwned === false && /script-src 'self'/.test(csp) && !/unsafe-inline/.test(csp) && xfo === "DENY",
         "Insert <script>window.__bkPwned = true</script> into this page",
         `Script ran: ${window.__bkPwned ? "YES" : "no"}${violation ? ` (browser blocked it: ${violation})` : ""} · X-Frame-Options: ${xfo} · CSP: ${csp.split(";").filter((x) => /script-src|frame-ancestors/.test(x)).join(";").trim()}`));
-      const at = new Date().toLocaleTimeString("en-MY", { timeZone: "Asia/Kuala_Lumpur", hour: "numeric", minute: "2-digit" });
-      summary.replaceChildren(h("div", { class: "hero" }, h("p", { class: "eyebrow", text: "Result" }),
-        h("h1", { text: skipped ? `${passed} of ${total} blocked · ${skipped} did not run` : `${passed} of ${total} attacks blocked` }),
-        h("p", { class: "sub", text: `Run live from your browser at ${at} MYT against ${location.host}. Test 9 is optional because it locks password sign-in for 15 minutes.` })));
+      lastAt = new Date().toLocaleTimeString("en-MY", { timeZone: "Asia/Kuala_Lumpur", hour: "numeric", minute: "2-digit" });
+      drawSummary();
       summary.scrollIntoView({ behavior: "smooth" });
     } catch (x) {
       summary.replaceChildren(h("p", { class: "error", text: x.message }));
@@ -1112,7 +1126,7 @@ function viewSecurity() {
   render(
     h("div", { class: "callout green" }, h("span", { class: "ico green" }, icon("shield")), h("div", { class: "grow" },
       h("strong", { text: "Watch this app defend itself" }),
-      h("p", { class: "small", text: "One tap sends real attacks from your browser to this server and shows each request, the real reply and how it was stopped. It signs in with the fictional demo accounts and changes nothing real." }))),
+      h("p", { class: "small", text: "One tap sends 9 real attacks from your browser to this server (the 10th, password guessing, has its own button) and shows each request, the real reply and how it was stopped. It signs in with the fictional demo accounts and changes nothing real." }))),
     h("div", { class: "actions stack" }, btn),
     summary,
     list,
