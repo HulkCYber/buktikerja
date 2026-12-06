@@ -46,4 +46,4 @@ Open http://127.0.0.1:4173. To re-run the attack tests from a terminal: `node se
 
 ## Data sources
 
-DOSM Salaries and Wages Survey 2025 via OpenDOSM (CC BY 4.0); Minimum Wages Order 2024. Learning and certificate links go to each provider's own page.
+DOSM Salaries and Wages 2025 data via OpenDOSM (CC BY 4.0); Minimum Wages Order 2024. Learning and certificate links go to each provider's own page.

@@ -1,5 +1,5 @@
 {
-  "source": "DOSM Salaries & Wages Survey via OpenDOSM API (datasets wages_occupation, wages_skill), sex = both, year 2025. Licence CC BY 4.0.",
+  "source": "DOSM Salaries & Wages data via OpenDOSM API (datasets wages_occupation, wages_skill), sex = both, year 2025. Licence CC BY 4.0.",
   "source_url": "https://open.dosm.gov.my/data-catalogue",
   "fetched": "2026-12-06",
   "note": "Monthly wages of all employees of all ages and experience levels. Use as a sanity check, not as a fresh-graduate salary.",
