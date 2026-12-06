@@ -562,7 +562,8 @@ function certEditor(d) {
   const tracksBox = h("div", {});
   const market = h("div", {});
   let ins = null;
-  const pick = h("select", { id: "cert-add" }, h("option", { value: "", text: "Add a certificate…" }), (state.certs || []).map((c) => h("option", { value: c.id, text: `${c.name} (${c.provider})` })));
+  const pick = h("select", { id: "cert-add" }, h("option", { value: "", text: "Add a certificate…" }),
+    certSections(state.certs || []).map(([cat, list]) => h("optgroup", { label: cat }, list.map((c) => h("option", { value: c.id, text: `${c.name} (${c.provider})` })))));
   const stat = (id) => ins?.certs.find((c) => c.id === id);
   const draw = () => {
     box.replaceChildren(...(d.certs.length ? d.certs.map((c, i) => {
@@ -579,7 +580,8 @@ function certEditor(d) {
       const used = d.certs.some((c) => t.certs.some((x) => x.id === c.id));
       return h("div", { class: "cert" },
         h("div", { class: "row" }, h("span", { class: "ico green" }, icon("sparkle")), h("div", { class: "grow" }, h("strong", { class: "small", text: `Suggested: ${t.label}` }), h("div", { class: "tiny muted", text: t.advice }))),
-        h("ul", { class: "plain small" }, t.certs.map((c) => h("li", {}, h("a", { href: c.url, target: "_blank", rel: "noopener noreferrer", text: c.name }), h("span", { class: "muted", text: ` · ${c.provider}` })))),
+        h("details", {}, h("summary", { class: "small", text: `${t.certs.length} certificates in this group (any one counts)` }),
+          h("ul", { class: "plain small" }, t.certs.map((c) => h("li", {}, h("a", { href: c.url, target: "_blank", rel: "noopener noreferrer", text: c.name }), h("span", { class: "muted", text: ` · ${c.provider}` }))))),
         s ? insightLine(s, ins.pool) : null,
         h("div", { class: "actions" }, used ? h("span", { class: "tag ok", text: "Added" }) : [
           h("button", { class: "btn secondary sm", type: "button", text: "Add as nice to have", onclick: () => { d.certs.push({ id: t.primary, required: false }); refresh(); } }),
@@ -959,6 +961,12 @@ async function viewProfile() {
     const hl = h("input", { id: "p-hl", maxlength: "200", value: u.profile.headline || "" });
     const held = new Set(u.profile.certs || []);
     const certBoxes = catalog.map((c) => h("label", { class: "check small" }, h("input", { type: "checkbox", value: c.id, checked: held.has(c.id) }), h("span", {}, h("strong", { text: c.name }), h("span", { class: "muted", text: ` · ${c.provider}` }))));
+    const boxById = new Map(catalog.map((c, i) => [c.id, certBoxes[i]]));
+    const certGroups = certSections(catalog).map(([cat, list]) => {
+      const n = list.filter((c) => held.has(c.id)).length;
+      return h("details", { class: "cert-cat", open: n > 0 }, h("summary", { class: "small", text: `${cat} · ${list.length} certificates${n ? ` · ${n} selected` : ""}` }),
+        h("div", { class: "stack" }, list.map((c, i) => [i === 0 || list[i - 1].group !== c.group ? h("p", { class: "tiny muted", text: `${c.groupLabel} (any one counts)` }) : null, boxById.get(c.id)])));
+    });
     const save = h("button", { class: "btn primary", type: "submit", text: "Save" });
     candidateBits = h("form", { class: "card", novalidate: true, onsubmit: async (e) => {
       e.preventDefault(); busy(save, true, "Saving");
@@ -972,7 +980,7 @@ async function viewProfile() {
       h("label", { for: "p-hl", text: "Headline" }), hl,
       h("h3", { class: "section-title", text: "My certificates" }),
       h("p", { class: "tiny muted", text: "Employers see these as self-reported. Never upload certificates that show your IC number." }),
-      certBoxes, err, h("div", { class: "actions" }, save));
+      certGroups, err, h("div", { class: "actions" }, save));
   }
   const delInput = h("input", { id: "del", placeholder: "Type DELETE" });
   const delBox = h("div", { hidden: true }, h("label", { for: "del", text: "Type DELETE to remove your account and applications" }), delInput, h("div", { class: "actions" }, h("button", { class: "btn danger", type: "button", text: "Delete permanently", onclick: async () => {
@@ -1060,6 +1068,15 @@ function viewRoadmap() {
     h("div", { class: "card" }, h("strong", { text: "Also planned" }),
       h("ul", { class: "small" }, ROADMAP_MORE.map((t) => h("li", { text: t })))),
   );
+}
+
+// [category, certificates] pairs in a fixed order, each sorted by group so equivalents sit together.
+const CERT_CAT_ORDER = ["Cybersecurity", "Data and AI", "Cloud", "Software development", "IT support", "Other"];
+function certSections(list) {
+  const by = new Map();
+  for (const c of list) { const k = c.category || "Other"; if (!by.has(k)) by.set(k, []); by.get(k).push(c); }
+  const gi = new Map(); for (const c of list) if (!gi.has(c.group)) gi.set(c.group, gi.size);
+  return CERT_CAT_ORDER.filter((k) => by.has(k)).map((k) => [k, by.get(k).slice().sort((a, b) => gi.get(a.group) - gi.get(b.group))]);
 }
 
 function viewSecurity() {
