@@ -476,4 +476,18 @@ createServer(async (req, res) => {
   const aina = db.users.get("u_cand_demo");
   if (aina?.profile.github) runEvidence(aina.profile.github, [], "seed").then((ev) => { aina.profile.evidence = { ...ev, checkedAt: new Date().toISOString() }; }).catch(() => {});
   console.log(`BuktiKerja demo on http://${HOST}:${PORT}  AI: ${aiEnabled() ? "on" : "off (rule-based)"}  Demo accounts: ${DEMO ? "on" : "off"}`);
+  keepAwake();
 });
+
+// Render's free plan sleeps after 15 minutes without outside visits, and waking takes about a minute.
+// On Render (RENDER_EXTERNAL_URL is set by Render), visit our own public health URL every 10 minutes
+// so the demo stays awake. Turn off with KEEP_AWAKE=0.
+function keepAwake() {
+  const base = process.env.RENDER_EXTERNAL_URL;
+  if (!base || process.env.KEEP_AWAKE === "0") return;
+  const every = Math.max(60_000, Number(process.env.KEEP_AWAKE_MS) || 10 * 60_000);
+  setInterval(() => {
+    fetch(new URL("/api/health", base), { signal: AbortSignal.timeout(15_000) }).catch(() => {});
+  }, every).unref();
+  console.log(`Keep-awake: pinging ${base}/api/health every ${Math.round(every / 60_000)} min`);
+}
